@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>曲調プレイヤー</title>
+<meta name="theme-color" content="#141118">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#141118;--sf:#201b27;--sf2:#2b2434;--ink:#f4eff7;--mu:#a99fb3;--ac:#ff7a59;
+--up:#ffc23d;--dark:#e5484d;--calm:#3fb8a8;--sad:#7484ea;--none:#6b6375;--nav:60px;--mini:64px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Noto Sans JP",sans-serif}
+body{padding-bottom:calc(var(--nav) + var(--mini) + env(safe-area-inset-bottom) + 12px);overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+h1,h2,h3{margin:0;line-height:1.2}
+.m-up{--m:var(--up)}.m-dark{--m:var(--dark)}.m-calm{--m:var(--calm)}.m-sad{--m:var(--sad)}.m-none{--m:var(--none)}
+.btn{min-height:44px;padding:0 16px;border-radius:22px;background:var(--sf2);font-weight:600;font-size:15px}
+.btn.pri{background:var(--ac);color:#1a0f0b}
+.mu{color:var(--mu)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:var(--bg)}
+header h1{font-size:22px;font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#back{width:44px;height:44px;margin-left:-10px;font-size:26px;border-radius:50%}
+#bar{position:fixed;top:0;left:0;height:3px;background:var(--ac);width:0;z-index:20;transition:width .3s}
+main{padding:0 16px;max-width:760px;margin:0 auto}
+
+/* ホーム */
+.rand-all{width:100%;min-height:64px;border-radius:18px;background:var(--ac);color:#1a0f0b;font-size:19px;font-weight:800;margin:4px 0 18px}
+.quad{display:grid;grid-template-columns:1.4em minmax(0,1fr) minmax(0,1fr);gap:8px}
+.ax{font-size:12px;color:var(--mu);text-align:center;align-self:center}
+.ax.v{writing-mode:vertical-rl;letter-spacing:.2em}
+.tile{background:color-mix(in srgb,var(--m) 22%,var(--sf));border-radius:18px;padding:14px 12px 12px;display:flex;flex-direction:column;gap:10px;border-top:4px solid var(--m)}
+.tname{text-align:left;font-size:18px;font-weight:800;line-height:1.25}
+.tname span{display:block;font-size:13px;font-weight:500;color:var(--mu)}
+.tbtn{display:flex;flex-wrap:wrap;gap:6px}
+.tbtn button{flex:1 1 auto;min-height:40px;border-radius:12px;background:rgba(0,0,0,.28);font-size:14px;font-weight:600;padding:0 8px}
+.tbtn button:first-child{background:var(--m);color:#140f17}
+.status{margin:14px 0 0;font-size:14px;color:var(--mu)}
+.sec{margin:26px 0 10px;font-size:17px;font-weight:700}
+.taglist{display:flex;flex-direction:column;gap:8px}
+.tagrow{display:flex;align-items:center;gap:8px;background:var(--sf);border-radius:14px;padding:8px 8px 8px 14px}
+.tagrow .nm{flex:1;text-align:left;font-weight:600;min-height:40px}
+.tagrow .nm span{color:var(--mu);font-weight:400;font-size:13px;margin-left:6px}
+.tagrow .b{min-height:40px;padding:0 12px;border-radius:12px;background:var(--sf2);font-size:14px}
+.welcome{background:var(--sf);border-radius:18px;padding:20px;margin:8px 0}
+.welcome p{margin:6px 0 14px;color:var(--mu)}
+
+/* 曲リスト */
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.search{width:100%;min-height:44px;border-radius:12px;border:0;background:var(--sf);color:var(--ink);font-size:16px;padding:0 14px;margin-bottom:10px}
+ul.list{list-style:none;margin:0;padding:0}
+.row{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid #2a2431}
+.row .main{flex:1;display:flex;align-items:center;gap:12px;text-align:left;min-height:60px;overflow:hidden}
+.row .tx{flex:1;overflow:hidden}
+.row .t,.row .s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t{font-weight:600}.row .s{font-size:13px;color:var(--mu)}
+.row.cur .t{color:var(--ac)}
+.th{width:44px;height:44px;border-radius:8px;flex:none;background:var(--sf2) center/cover;display:grid;place-items:center;color:var(--mu);font-size:18px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--m);flex:none}
+.more{width:40px;height:44px;font-size:22px;color:var(--mu);flex:none}
+.empty{color:var(--mu);padding:20px 0}
+.dhead{display:flex;gap:14px;align-items:center;margin:4px 0 14px}
+.dhead .th{width:96px;height:96px;border-radius:12px;font-size:34px}
+.dhead h2{font-size:20px}
+
+/* アルバム */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{text-align:left}
+.card .th{width:100%;height:auto;aspect-ratio:1;border-radius:12px;font-size:40px;margin-bottom:6px}
+.card .t{font-weight:600;font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .s{font-size:13px;color:var(--mu);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 設定 */
+.box{background:var(--sf);border-radius:16px;padding:16px;margin:0 0 14px}
+.box h3{font-size:16px;margin-bottom:8px}
+.box p{margin:4px 0 12px;font-size:14px;color:var(--mu)}
+.box .tools{margin:0}
+.rng{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:13px;color:var(--mu);margin:8px 0 4px}
+input[type=range]{width:100%;accent-color:var(--ac);height:32px}
+.rng span:last-child{text-align:right}
+.prog{height:8px;border-radius:4px;background:var(--sf2);overflow:hidden;margin:6px 0}
+.prog i{display:block;height:100%;width:0;background:var(--ac)}
+.danger{background:#4a1d22;color:#ffb3b8}
+
+/* ミニプレイヤー・ナビ */
+#mini{position:fixed;left:8px;right:8px;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 6px);height:var(--mini);background:var(--sf2);border-radius:16px;display:flex;align-items:center;gap:10px;padding:0 6px 0 10px;z-index:6;overflow:hidden}
+#mini[hidden]{display:none}
+#mini .open{flex:1;display:flex;align-items:center;gap:10px;text-align:left;height:100%;overflow:hidden}
+#mini .open .th{width:44px;height:44px}
+#mini .tx{flex:1;overflow:hidden}#mini .t,#mini .s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mini .t{font-weight:600;font-size:15px}#mini .s{font-size:12px;color:var(--mu)}
+#mini .ic{width:48px;height:48px;border-radius:50%;font-size:22px;flex:none}
+#minip{position:absolute;left:0;bottom:0;height:3px;background:var(--ac);width:0}
+nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--nav) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#0f0d12;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:6}
+nav button{font-size:12px;color:var(--mu);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--ink)}
+nav button.on svg{color:var(--ac)}
+
+/* シート */
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+.sheet[hidden]{display:none}
+.panel{background:var(--sf);width:100%;max-width:760px;margin:0 auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.panel h3{font-size:18px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
+.chip{min-height:40px;padding:0 14px;border-radius:20px;background:var(--sf2);font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.chip.on{background:var(--m,var(--ac));color:#140f17;font-weight:700}
+.chip.on .dot{background:#140f17}
+.lbl{font-size:13px;color:var(--mu);margin-top:6px}
+.addtag{display:flex;gap:8px;margin-bottom:16px}
+.addtag input{flex:1;min-height:44px;border-radius:12px;border:0;background:var(--sf2);color:var(--ink);font-size:16px;padding:0 12px}
+
+#player .panel{height:100vh;max-height:none;border-radius:0;display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top) + 8px)}
+.ptop{display:flex;justify-content:space-between;align-items:center}
+.ptop button{width:44px;height:44px;font-size:24px}
+.part{width:min(78vw,46vh);aspect-ratio:1;margin:12px auto 18px;border-radius:18px;background:var(--sf2) center/cover;display:grid;place-items:center;font-size:70px;color:var(--mu)}
+.pt{font-size:21px;font-weight:800;text-align:center}
+.ps{text-align:center;color:var(--mu);font-size:14px;margin-top:2px}
+.pmood{display:flex;justify-content:center;margin:10px 0 4px}
+.seek{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums;margin-top:8px}
+.ctl{display:flex;justify-content:space-around;align-items:center;margin:8px 0 12px}
+.ctl button{width:56px;height:56px;border-radius:50%;font-size:26px;display:grid;place-items:center}
+.ctl .pp{width:76px;height:76px;background:var(--ink);color:var(--bg);font-size:32px}
+.ctl .tg{font-size:20px;color:var(--mu)}
+.ctl .tg.on{color:var(--ac)}
+.qh{font-size:14px;color:var(--mu);margin:6px 0}
+#queue{flex:1;overflow:auto}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + var(--mini) + env(safe-area-inset-bottom) + 20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<header><button id="back" data-act="back" aria-label="戻る" hidden>‹</button><h1 id="ttl">曲調プレイヤー</h1></header>
+<main id="view"><p class="mu">読み込み中…</p></main>
+
+<div id="mini" hidden>
+  <button class="open" data-act="player"><span class="th" id="miniart">♪</span><span class="tx"><span class="t" id="minit"></span><span class="s" id="minis"></span></span></button>
+  <button class="ic" data-act="pp" id="minipp" aria-label="再生/一時停止">▶</button>
+  <button class="ic" data-act="next" aria-label="次の曲">⏭</button>
+  <i id="minip"></i>
+</div>
+
+<nav>
+  <button data-tab="home"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2" opacity=".6"/><rect x="3" y="13" width="8" height="8" rx="2" opacity=".6"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>曲調</button>
+  <button data-tab="songs"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5a3 3 0 1 1-2-2.83V5l11-2v11.5a3 3 0 1 1-2-2.83V7.2L9 8.5z"/></svg>曲</button>
+  <button data-tab="albums"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 13a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>アルバム</button>
+  <button data-tab="artists"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg>アーティスト</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 3h2v3.1a6 6 0 0 1 2.4 1l2.2-2.2 1.4 1.4-2.2 2.2a6 6 0 0 1 1 2.5H21v2h-3.2a6 6 0 0 1-1 2.4l2.2 2.2-1.4 1.4-2.2-2.2a6 6 0 0 1-2.4 1V21h-2v-3.2a6 6 0 0 1-2.4-1l-2.2 2.2-1.4-1.4 2.2-2.2a6 6 0 0 1-1-2.4H3v-2h3.2a6 6 0 0 1 1-2.5L5 5.3l1.4-1.4 2.2 2.2a6 6 0 0 1 2.4-1zm1 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>設定</button>
+</nav>
+
+<div class="sheet" id="player" hidden><div class="panel">
+  <div class="ptop"><button data-act="closeplayer" aria-label="閉じる">⌄</button><span class="mu" style="font-size:13px">再生中</span><button data-act="editcur" aria-label="曲の設定">⋯</button></div>
+  <div class="part" id="part">♪</div>
+  <div class="pt" id="pt"></div>
+  <div class="ps" id="ps"></div>
+  <div class="pmood" id="pmood"></div>
+  <div class="seek"><span id="tcur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"><span id="tdur">0:00</span></div>
+  <div class="ctl">
+    <button class="tg" data-act="repeat" id="rep" aria-label="リピート">🔁</button>
+    <button data-act="prev" aria-label="前の曲">⏮</button>
+    <button class="pp" data-act="pp" id="ppbig" aria-label="再生/一時停止">▶</button>
+    <button data-act="next" aria-label="次の曲">⏭</button>
+    <button class="tg" data-act="shufq" aria-label="残りをシャッフル">🔀</button>
+  </div>
+  <div class="qh" id="qh">再生リスト</div>
+  <ul class="list" id="queue"></ul>
+</div></div>
+
+<div class="sheet" id="edit" hidden><div class="panel" id="editp"></div></div>
+<div id="toast"></div>
+<input type="file" id="fpick" accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" multiple hidden>
+<input type="file" id="dpick" webkitdirectory multiple hidden>
+<script src="jsmediatags.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
