@@ -30,6 +30,10 @@ header h1{font-size:22px;font-weight:800;flex:1;white-space:nowrap;overflow:hidd
 main{padding:0 16px;max-width:760px;margin:0 auto}
 
 /* ホーム */
+.seg{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:14px;color:var(--mu)}
+.seg span{flex:1}
+.seg button{min-height:40px;min-width:64px;border-radius:20px;background:var(--sf2);color:var(--ink);font-weight:600;font-size:14px}
+.seg button.on{background:var(--ink);color:var(--bg)}
 .rand-all{width:100%;min-height:64px;border-radius:18px;background:var(--ac);color:#1a0f0b;font-size:19px;font-weight:800;margin:4px 0 18px}
 .quad{display:grid;grid-template-columns:1.4em minmax(0,1fr) minmax(0,1fr);gap:8px}
 .ax{font-size:12px;color:var(--mu);text-align:center;align-self:center}
@@ -171,6 +175,7 @@ nav button.on svg{color:var(--ac)}
   <ul class="list" id="queue"></ul>
 </div></div>
 
+<div class="sheet" id="pick" hidden><div class="panel" id="pickp"></div></div>
 <div class="sheet" id="edit" hidden><div class="panel" id="editp"></div></div>
 <div id="toast"></div>
 <input type="file" id="fpick" accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" multiple hidden>

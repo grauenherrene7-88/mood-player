@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -87,6 +87,9 @@ const artUrls = new Map();
 let importing = null;   // {i, n}
 let anaStatus = null;   // {i, n}
 let analyzing = false;
+let randN = 10;
+try { randN = +localStorage.getItem('mp-randN') === 5 ? 5 : 10; } catch (e) {}
+let pickScope = '', pickIds = [];
 
 const albumKey = s => s.album + '\u0001' + (s.albumArtist || s.artist);
 const artKeyOf = s => s.album && s.album !== '不明なアルバム' ? 'a:' + albumKey(s) : 's:' + s.id;
@@ -548,23 +551,24 @@ function songRows(list, lid) {
   ).join('') + '</ul>';
 }
 function scopeButtons(scope, n) {
-  return `<div class="tools"><button class="btn pri" data-act="rand" data-scope="${esc(scope)}">ランダム10曲</button><button class="btn" data-act="all" data-scope="${esc(scope)}">${IC.play} 全部再生</button><button class="btn" data-act="shuf" data-scope="${esc(scope)}">${IC.shuffle} シャッフル</button></div>`;
+  return `<div class="tools"><button class="btn pri" data-act="rand" data-scope="${esc(scope)}">ランダム${randN}曲</button><button class="btn" data-act="all" data-scope="${esc(scope)}">${IC.play} 全部再生</button><button class="btn" data-act="shuf" data-scope="${esc(scope)}">${IC.shuffle} シャッフル</button></div>`;
 }
 function homeView() {
   setTitle('曲調プレイヤー', false);
   if (!songs.length) return `<div class="welcome"><h2>まず曲を取り込みましょう</h2><p>スマホに入っている音楽ファイルを選ぶと、アプリの中に保存されます。保存した曲はネットがなくても再生できます。</p><div class="tools"><button class="btn pri" data-act="pickfiles">ファイルを選ぶ</button><button class="btn" data-act="pickdir">フォルダを選ぶ</button></div></div>`;
   const cnt = {up: 0, dark: 0, calm: 0, sad: 0, none: 0};
   for (const s of songs) cnt[moodOf(s) || 'none']++;
-  const tile = k => `<div class="tile m-${k}"><button class="tname" data-act="open" data-scope="mood:${k}">${MOODMAP[k].n}<span>${cnt[k]}曲 · ${MOODMAP[k].d}</span></button><div class="tbtn"><button data-act="rand" data-scope="mood:${k}">ランダム10曲</button><button data-act="all" data-scope="mood:${k}">全部</button></div></div>`;
+  const tile = k => `<div class="tile m-${k}"><button class="tname" data-act="open" data-scope="mood:${k}">${MOODMAP[k].n}<span>${cnt[k]}曲 · ${MOODMAP[k].d}</span></button><div class="tbtn"><button data-act="rand" data-scope="mood:${k}">ランダム${randN}曲</button><button data-act="all" data-scope="mood:${k}">全部</button></div></div>`;
   const tagCount = t => songs.filter(s => s.tags.includes(t)).length;
-  return `<button class="rand-all" data-act="rand" data-scope="all">すべての曲からランダム10曲</button>
+  return `<div class="seg"><span>ランダムで選ぶ曲数</span>${[5, 10].map(n => `<button data-act="randn" data-n="${n}" class="${n === randN ? 'on' : ''}" aria-pressed="${n === randN}">${n}曲</button>`).join('')}</div>
+  <button class="rand-all" data-act="rand" data-scope="all">すべての曲からランダム${randN}曲</button>
   <div class="quad"><span></span><span class="ax">明るい</span><span class="ax">暗い</span>
   <span class="ax v">強い</span>${tile('up')}${tile('dark')}
   <span class="ax v">弱い</span>${tile('calm')}${tile('sad')}</div>
   <p class="status" id="hstat"></p>
   ${cnt.none ? `<p class="status"><button class="chip" data-act="open" data-scope="mood:none"><i class="dot m-none"></i>未判定 ${cnt.none}曲</button></p>` : ''}
   <h2 class="sec">自分のタグ</h2>
-  ${tags.length ? '<div class="taglist">' + tags.map(t => `<div class="tagrow"><button class="nm" data-act="open" data-scope="tag:${esc(t)}">#${esc(t)}<span>${tagCount(t)}曲</span></button><button class="b" data-act="rand" data-scope="tag:${esc(t)}">ランダム10曲</button><button class="b" data-act="all" data-scope="tag:${esc(t)}">全部</button></div>`).join('') + '</div>'
+  ${tags.length ? '<div class="taglist">' + tags.map(t => `<div class="tagrow"><button class="nm" data-act="open" data-scope="tag:${esc(t)}">#${esc(t)}<span>${tagCount(t)}曲</span></button><button class="b" data-act="rand" data-scope="tag:${esc(t)}">ランダム${randN}曲</button><button class="b" data-act="all" data-scope="tag:${esc(t)}">全部</button></div>`).join('') + '</div>'
     : '<p class="mu" style="font-size:14px">曲の「⋯」から「切ない」「作業用」などのタグを自由に付けられます。</p>'}`;
 }
 function songsView() {
@@ -653,6 +657,21 @@ function progressUI() {
   if (tab === 'settings' && !stack.length) showQuota();
 }
 
+/* ---------------- ランダムに選んだ曲の確認 ---------------- */
+function reroll() {
+  pickIds = shuffled(scopeSongs(pickScope)).slice(0, randN).map(s => s.id);
+  renderPick();
+}
+function renderPick() {
+  const list = pickIds.map(id => byId.get(id)).filter(Boolean);
+  const p = $('#pickp');
+  p.innerHTML = `<h3>${esc(scopeTitle(pickScope))}からランダムに${list.length}曲</h3>
+  <p class="mu" style="font-size:13px;margin:4px 0 8px">曲をタップすると、その曲から再生します。</p>
+  ${list.length ? '<ul class="list">' + list.map((s, i) => `<li class="row"><button class="main" data-act="pickplay" data-i="${i}">${thumb(s.art)}<span class="tx"><span class="t">${esc(s.title)}</span><span class="s">${esc(s.artist)} · ${esc(s.album)}</span></span><i class="dot m-${moodOf(s) || 'none'}"></i></button></li>`).join('') + '</ul>' : '<p class="empty">曲がありません</p>'}
+  <div class="tools" style="margin-top:14px">${list.length ? `<button class="btn pri" data-act="pickplay" data-i="0">${IC.play} 再生</button><button class="btn" data-act="reroll">${IC.shuffle} 選び直す</button>` : ''}<button class="btn" data-act="closepick" style="margin-left:auto">閉じる</button></div>`;
+  fillArt(p);
+}
+
 /* ---------------- 曲の編集シート ---------------- */
 let editId = null, wipeArmed = false, delArmed = false;
 function openEdit(id) {
@@ -699,7 +718,11 @@ document.addEventListener('click', async e => {
   const act = el.dataset.act, scope = el.dataset.scope;
   if (act !== 'wipe' && wipeArmed) { wipeArmed = false; const w = $('#wipe'); if (w) w.textContent = '全曲を削除'; }
   switch (act) {
-    case 'rand': { const l = scopeSongs(scope); playIds(shuffled(l).slice(0, 10).map(s => s.id), 0, `${scopeTitle(scope)}からランダムに${Math.min(10, l.length)}曲`); break; }
+    case 'rand': pickScope = scope; reroll(); $('#pick').hidden = false; guard(); break;
+    case 'reroll': reroll(); break;
+    case 'randn': randN = +el.dataset.n; try { localStorage.setItem('mp-randN', randN); } catch (err) {} render(); break;
+    case 'pickplay': $('#pick').hidden = true; playIds(pickIds, +el.dataset.i || 0); break;
+    case 'closepick': $('#pick').hidden = true; break;
     case 'all': playIds(scopeSongs(scope).map(s => s.id)); break;
     case 'shuf': playIds(shuffled(scopeSongs(scope)).map(s => s.id), 0, 'シャッフル再生'); break;
     case 'open': stack.push(scope); guard(); render(); window.scrollTo(0, 0); break;
@@ -776,7 +799,7 @@ document.addEventListener('change', async e => {
   }
   if (e.target.id === 'fpick' || e.target.id === 'dpick') { const f = e.target.files; if (f && f.length) await importFiles(f); e.target.value = ''; }
 });
-for (const sh of ['#edit', '#player']) $(sh).addEventListener('click', e => { if (e.target === $(sh)) $(sh).hidden = true; });
+for (const sh of ['#edit', '#player', '#pick']) $(sh).addEventListener('click', e => { if (e.target === $(sh)) $(sh).hidden = true; });
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2400); }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (tab === 'settings') render(); });
@@ -784,9 +807,10 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 function guard() { if (!(history.state && history.state.x)) history.pushState({x: 1}, ''); }
 window.addEventListener('popstate', () => {
   if (!$('#edit').hidden) $('#edit').hidden = true;
+  else if (!$('#pick').hidden) $('#pick').hidden = true;
   else if (!$('#player').hidden) $('#player').hidden = true;
   else if (stack.length) { stack.pop(); render(); }
-  if (!$('#edit').hidden || !$('#player').hidden || stack.length) guard();
+  if (!$('#edit').hidden || !$('#player').hidden || !$('#pick').hidden || stack.length) guard();
 });
 
 /* ---------------- 起動 ---------------- */
