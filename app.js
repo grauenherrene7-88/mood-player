@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -30,6 +30,8 @@ const IC = {
   shuffle: svg('<path d="M10.6 9.2L5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 17.9 7.5l2 2V4zm.3 9.4l-1.4 1.4 3.1 3.1-2 2h5.5v-5.5l-2 2z"/>'),
   down: svg('<path d="M7 9l5 5 5-5z"/>'),
   more: svg('<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>'),
+  heart: svg('<path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/>'),
+  heartO: svg('<path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2"/>'),
   note: svg('<path d="M9 17.5a3 3 0 1 1-2-2.83V5l11-2v11.5a3 3 0 1 1-2-2.83V7.2L9 8.5z"/>'),
 };
 
@@ -90,6 +92,7 @@ let analyzing = false;
 let randN = 10;
 try { randN = +localStorage.getItem('mp-randN') === 5 ? 5 : 10; } catch (e) {}
 let pickScope = '', pickIds = [];
+const RECENT_MAX = 50, TOP_MAX = 50;
 
 const albumKey = s => s.album + '\u0001' + (s.albumArtist || s.artist);
 const artKeyOf = s => s.album && s.album !== '不明なアルバム' ? 'a:' + albumKey(s) : 's:' + s.id;
@@ -366,6 +369,9 @@ function scopeSongs(scope) {
   else if (type === 'tag') list = songs.filter(s => s.tags.includes(key)).sort((a, b) => jaSort(a.title, b.title));
   else if (type === 'album') list = songs.filter(s => albumKey(s) === key).sort((a, b) => (a.track - b.track) || jaSort(a.title, b.title));
   else if (type === 'artist') list = songs.filter(s => s.artist === key).sort(byTrack);
+  else if (type === 'fav') list = songs.filter(s => s.fav).sort((a, b) => jaSort(a.title, b.title));
+  else if (type === 'recent') list = songs.filter(s => s.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, RECENT_MAX);
+  else if (type === 'top') list = songs.filter(s => s.plays).sort((a, b) => (b.plays - a.plays) || (b.lastPlayed - a.lastPlayed)).slice(0, TOP_MAX);
   else list = [];
   return list;
 }
@@ -377,6 +383,9 @@ function scopeTitle(scope) {
   if (type === 'tag') return '#' + key;
   if (type === 'album') return key.split('\u0001')[0];
   if (type === 'artist') return key;
+  if (type === 'fav') return 'お気に入り';
+  if (type === 'recent') return '最近聴いた曲';
+  if (type === 'top') return 'よく聴く曲';
   return '';
 }
 
@@ -396,6 +405,7 @@ async function loadCurrent(autoplay, at = 0) {
   const s = cur();
   if (!s) { updatePlayer(); return; }
   const tok = ++loadToken;
+  resetListen();
   try {
     const f = await loadFile(s.file);
     if (tok !== loadToken) return;
@@ -413,7 +423,7 @@ async function loadCurrent(autoplay, at = 0) {
 }
 function next(auto) {
   if (!queue.length) return;
-  if (auto && repeat === 'one') { audio.currentTime = 0; audio.play(); return; }
+  if (auto && repeat === 'one') { resetListen(); audio.currentTime = 0; audio.play(); return; }
   if (qi < queue.length - 1) qi++;
   else if (repeat === 'all') qi = 0;
   else { if (auto) { audio.pause(); audio.currentTime = 0; updatePlayer(); } return; }
@@ -436,8 +446,27 @@ audio.addEventListener('loadedmetadata', () => {
   if (s && !s.duration && isFinite(audio.duration)) { s.duration = audio.duration; idbPut('songs', s).catch(() => {}); }
   updateTime();
 });
+/* ---------------- 再生回数と履歴 ---------------- */
+// 30秒以上（短い曲は半分以上）聴いたら1回と数える。早送りした分は数えない
+let listened = 0, lastT = 0, counted = false;
+function resetListen() { listened = 0; lastT = 0; counted = false; }
+audio.addEventListener('seeked', () => { lastT = audio.currentTime; });
+async function markPlayed(s) {
+  s.plays = (s.plays || 0) + 1; s.lastPlayed = Date.now();
+  try { await idbPut('songs', s); } catch (e) {}
+  if (!$('#edit').hidden && editId === s.id) renderEdit();
+  softRender();
+}
 let lastPos = 0;
 audio.addEventListener('timeupdate', () => {
+  const t = audio.currentTime, d = t - lastT;
+  if (d > 0 && d < 1.5 && !audio.paused) listened += d;
+  lastT = t;
+  const s = cur();
+  if (s && !counted) {
+    const dur = isFinite(audio.duration) ? audio.duration : (s.duration || 60);
+    if (listened >= Math.min(30, dur / 2)) { counted = true; markPlayed(s); }
+  }
   updateTime();
   const now = Date.now();
   if (now - lastPos > 5000) { lastPos = now; saveState(); posState(); }
@@ -502,7 +531,7 @@ function updatePlayer() {
   if (!s) return;
   $('#minit').textContent = s.title; $('#minis').textContent = s.artist;
   $('#pt').textContent = s.title; $('#ps').textContent = s.artist + ' · ' + s.album;
-  $('#pmood').innerHTML = moodChip(s);
+  $('#pmood').innerHTML = moodChip(s) + heartBtn(s);
   const ma = $('#miniart'); ma.style.backgroundImage = ''; ma.innerHTML = IC.note;
   artUrl(s.art).then(u => { if (u && cur() === s) { ma.style.backgroundImage = `url("${u}")`; ma.textContent = ''; } });
   $('#rep').innerHTML = repeat === 'one' ? IC.repeat1 : IC.repeat;
@@ -540,11 +569,24 @@ function render() {
 }
 function softRender() { if (!stack.length && (tab === 'home' || tab === 'settings')) render(); }
 
-function songRows(list, lid) {
+function ago(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return 'たった今';
+  if (m < 60) return m + '分前';
+  const h = Math.floor(m / 60); if (h < 24) return h + '時間前';
+  const d = Math.floor(h / 24); if (d < 7) return d + '日前';
+  const dt = new Date(t); return `${dt.getMonth() + 1}/${dt.getDate()}`;
+}
+const playsTxt = s => s.plays ? ` · ${s.plays}回` : '';
+function heartBtn(s) {
+  return `<button class="fav${s.fav ? ' on' : ''}" data-act="fav" data-id="${esc(s.id)}" aria-pressed="${!!s.fav}" aria-label="お気に入り">${s.fav ? IC.heart : IC.heartO}</button>`;
+}
+function songRows(list, lid, sub) {
   lists[lid] = list.map(s => s.id);
   if (!list.length) return '<p class="empty">曲がありません</p>';
+  sub = sub || (s => `${esc(s.artist)} · ${esc(s.album)}${playsTxt(s)}`);
   return '<ul class="list">' + list.map((s, i) =>
-    `<li class="row" data-id="${esc(s.id)}"><button class="main" data-act="play" data-l="${lid}" data-i="${i}">${thumb(s.art)}<span class="tx"><span class="t">${esc(s.title)}</span><span class="s">${esc(s.artist)} · ${esc(s.album)}</span></span><i class="dot m-${moodOf(s) || 'none'}" title="${esc(moodName(moodOf(s)))}"></i></button><button class="more" data-act="edit" data-id="${esc(s.id)}" aria-label="曲の設定">${IC.more}</button></li>`
+    `<li class="row" data-id="${esc(s.id)}"><button class="main" data-act="play" data-l="${lid}" data-i="${i}">${thumb(s.art)}<span class="tx"><span class="t">${esc(s.title)}</span><span class="s">${sub(s)}</span></span><i class="dot m-${moodOf(s) || 'none'}" title="${esc(moodName(moodOf(s)))}"></i></button>${heartBtn(s)}<button class="more" data-act="edit" data-id="${esc(s.id)}" aria-label="曲の設定">${IC.more}</button></li>`
   ).join('') + '</ul>';
 }
 function scopeButtons(scope, n) {
@@ -564,6 +606,8 @@ function homeView() {
   <span class="ax v">弱い</span>${tile('calm')}${tile('sad')}</div>
   <p class="status" id="hstat"></p>
   ${cnt.none ? `<p class="status"><button class="chip" data-act="open" data-scope="mood:none"><i class="dot m-none"></i>未判定 ${cnt.none}曲</button></p>` : ''}
+  <h2 class="sec">お気に入りと履歴</h2>
+  <div class="taglist">${[['fav', IC.heart + ' お気に入り'], ['recent', '最近聴いた曲'], ['top', 'よく聴く曲']].map(([k, label]) => { const n = scopeSongs(k).length; return `<div class="tagrow${k === 'fav' ? ' favrow' : ''}"><button class="nm" data-act="open" data-scope="${k}">${label}<span>${n}曲</span></button>${n ? `<button class="b" data-act="rand" data-scope="${k}">ランダム${randN}曲</button><button class="b" data-act="all" data-scope="${k}">全部</button>` : ''}</div>`; }).join('')}</div>
   <h2 class="sec">自分のタグ</h2>
   ${tags.length ? '<div class="taglist">' + tags.map(t => `<div class="tagrow"><button class="nm" data-act="open" data-scope="tag:${esc(t)}">#${esc(t)}<span>${tagCount(t)}曲</span></button><button class="b" data-act="rand" data-scope="tag:${esc(t)}">ランダム${randN}曲</button><button class="b" data-act="all" data-scope="tag:${esc(t)}">全部</button></div>`).join('') + '</div>'
     : '<p class="mu" style="font-size:14px">曲の「⋯」から「切ない」「作業用」などのタグを自由に付けられます。</p>'}`;
@@ -601,8 +645,13 @@ function detailView(scope) {
   let head = '';
   if (type === 'album' && list.length) head = `<div class="dhead">${thumb(list.find(s => s.art)?.art)}<div><h2>${esc(list[0].album)}</h2><p class="mu" style="margin:4px 0 0">${esc(list[0].albumArtist || list[0].artist)} · ${list.length}曲</p></div></div>`;
   else if (type === 'mood') { const k = scope.slice(5); head = `<p class="mu" style="margin:0 0 12px">${k === 'none' ? '解析待ち、または解析できなかった曲です。' : esc(MOODMAP[k].d) + ' · '}${list.length}曲</p>`; }
+  else if (type === 'fav') head = `<p class="mu" style="margin:0 0 12px">${list.length}曲${list.length ? '' : '。曲の一覧や再生画面のハートを押すと、ここに入ります。'}</p>`;
+  else if (type === 'recent') head = `<p class="mu" style="margin:0 0 12px">直近${RECENT_MAX}曲まで、新しい順に並びます。${list.length ? '' : '30秒以上聴いた曲がここに入ります。'}</p>`;
+  else if (type === 'top') head = `<p class="mu" style="margin:0 0 12px">再生回数の多い順に${TOP_MAX}曲まで並びます。</p>`;
   else head = `<p class="mu" style="margin:0 0 12px">${list.length}曲</p>`;
-  return head + (list.length ? scopeButtons(scope) : '') + songRows(list, 'detail');
+  const sub = type === 'recent' ? (s => `${ago(s.lastPlayed)} · ${esc(s.artist)}${playsTxt(s)}`)
+    : type === 'top' ? (s => `${s.plays}回 · ${esc(s.artist)}`) : null;
+  return head + (list.length ? scopeButtons(scope) : '') + songRows(list, 'detail', sub);
 }
 let installEvt = null;
 function settingsView() {
@@ -628,6 +677,7 @@ function settingsView() {
     <div class="chips">${tags.map(t => `<button class="chip" data-act="deltag" data-t="${esc(t)}">#${esc(t)} ✕</button>`).join('') || '<span class="mu" style="font-size:14px">まだありません</span>'}</div>
     <form class="addtag" id="tagform"><input id="newtag" placeholder="新しいタグ（例：切ない）" maxlength="20"><button class="btn">追加</button></form>
   </div>
+  <div class="box"><h3>再生回数と履歴</h3><p>30秒以上（短い曲は半分以上）聴くと1回と数えます。お気に入りは消えません。</p><button class="btn" data-act="resetplays">再生回数と履歴をリセット</button></div>
   <div class="box"><h3>保存容量</h3><p id="quota">確認中…</p>${installEvt ? '<div class="tools"><button class="btn pri" data-act="install">ホーム画面に追加</button></div>' : ''}</div>
   <div class="box"><h3>全曲を削除</h3><p>アプリの中の曲と設定をすべて消します。スマホ本体の元の曲は消えません。</p><button class="btn danger" data-act="wipe" id="wipe">全曲を削除</button></div>
   <p class="mu" style="font-size:12px;text-align:center">曲調プレイヤー v${VERSION}</p>`;
@@ -688,6 +738,7 @@ function renderEdit() {
   const am = autoMood(s);
   $('#editp').innerHTML = `
   <h3>${esc(s.title)}</h3><p class="mu" style="margin:2px 0 12px;font-size:14px">${esc(s.artist)} · ${esc(s.album)}</p>
+  <div class="chips" style="margin-top:0"><button class="chip favchip${s.fav ? ' on' : ''}" data-act="fav" data-id="${esc(s.id)}">${s.fav ? IC.heart : IC.heartO} お気に入り</button><span class="mu" style="font-size:13px;align-self:center">${s.plays ? `再生 ${s.plays}回 · 最後に聴いたのは${ago(s.lastPlayed)}` : 'まだ再生記録はありません'}</span></div>
   <div class="lbl">曲調</div>
   <div class="chips">
     <button class="chip ${!s.moodManual ? 'on m-' + (am || 'none') : ''}" data-act="setmood" data-k="">自動（${esc(am ? moodName(am) : s.featErr ? '解析できず' : '判定待ち')}）</button>
@@ -726,6 +777,20 @@ document.addEventListener('click', async e => {
     case 'back': stack.pop(); render(); break;
     case 'play': playIds(lists[el.dataset.l], +el.dataset.i); break;
     case 'edit': openEdit(el.dataset.id); break;
+    case 'fav': {
+      const s = byId.get(el.dataset.id); if (!s) break;
+      s.fav = !s.fav; await saveSong(s);
+      for (const b of $$(`.fav[data-id="${CSS.escape(s.id)}"]`)) { b.classList.toggle('on', s.fav); b.innerHTML = s.fav ? IC.heart : IC.heartO; b.setAttribute('aria-pressed', s.fav); }
+      if (!$('#edit').hidden && editId === s.id) renderEdit();
+      toast(s.fav ? 'お気に入りに追加しました' : 'お気に入りから外しました');
+      if (!stack.length && tab === 'home') render();
+      break;
+    }
+    case 'resetplays': {
+      if (!el.dataset.armed) { el.dataset.armed = '1'; el.textContent = 'もう一度押すとリセット'; break; }
+      for (const s of songs) if (s.plays || s.lastPlayed) { s.plays = 0; s.lastPlayed = 0; await saveSong(s); }
+      toast('再生回数と履歴をリセットしました'); render(); break;
+    }
     case 'editcur': if (cur()) openEdit(cur().id); break;
     case 'pp': togglePlay(); break;
     case 'next': next(false); break;
