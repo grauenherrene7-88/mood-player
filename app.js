@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -503,10 +503,8 @@ function updatePlayer() {
   $('#minit').textContent = s.title; $('#minis').textContent = s.artist;
   $('#pt').textContent = s.title; $('#ps').textContent = s.artist + ' · ' + s.album;
   $('#pmood').innerHTML = moodChip(s);
-  for (const [sel, cls] of [['#miniart', 'th'], ['#part', 'part']]) {
-    const el = $(sel); el.style.backgroundImage = ''; el.innerHTML = IC.note;
-    artUrl(s.art).then(u => { if (u && cur() === s) { el.style.backgroundImage = `url("${u}")`; el.textContent = ''; } });
-  }
+  const ma = $('#miniart'); ma.style.backgroundImage = ''; ma.innerHTML = IC.note;
+  artUrl(s.art).then(u => { if (u && cur() === s) { ma.style.backgroundImage = `url("${u}")`; ma.textContent = ''; } });
   $('#rep').innerHTML = repeat === 'one' ? IC.repeat1 : IC.repeat;
   $('#rep').classList.toggle('on', repeat !== 'off');
   $('#rep').setAttribute('aria-label', {off: 'リピートなし', all: '全体リピート', one: '1曲リピート'}[repeat]);
@@ -519,10 +517,9 @@ function renderQueue() {
   $('#qh').textContent = `再生リスト（${qi + 1} / ${queue.length}曲）`;
   $('#queue').innerHTML = queue.map((id, i) => {
     const s = byId.get(id); if (!s) return '';
-    return `<li class="row${i === qi ? ' cur' : ''}"><button class="main" data-act="jump" data-i="${i}">${thumb(s.art)}<span class="tx"><span class="t">${esc(s.title)}</span><span class="s">${esc(s.artist)}</span></span><i class="dot m-${moodOf(s) || 'none'}"></i></button></li>`;
+    return `<li class="row${i === qi ? ' cur' : ''}"><button class="main" data-act="jump" data-i="${i}"><span class="qn">${i + 1}</span><span class="tx"><span class="t">${esc(s.title)}</span><span class="s">${esc(s.artist)}</span></span><i class="dot m-${moodOf(s) || 'none'}"></i></button></li>`;
   }).join('');
-  fillArt($('#queue'));
-  const c = $('#queue .cur'); if (c) c.scrollIntoView({block: 'center'});
+  const c = $('#queue .cur'); if (c) c.scrollIntoView({block: 'nearest'});
 }
 
 /* ---------------- 画面 ---------------- */
@@ -721,7 +718,7 @@ document.addEventListener('click', async e => {
     case 'rand': pickScope = scope; reroll(); $('#pick').hidden = false; guard(); break;
     case 'reroll': reroll(); break;
     case 'randn': randN = +el.dataset.n; try { localStorage.setItem('mp-randN', randN); } catch (err) {} render(); break;
-    case 'pickplay': $('#pick').hidden = true; playIds(pickIds, +el.dataset.i || 0); break;
+    case 'pickplay': $('#pick').hidden = true; await playIds(pickIds, +el.dataset.i || 0); $('#player').hidden = false; renderQueue(); break;
     case 'closepick': $('#pick').hidden = true; break;
     case 'all': playIds(scopeSongs(scope).map(s => s.id)); break;
     case 'shuf': playIds(shuffled(scopeSongs(scope)).map(s => s.id), 0, 'シャッフル再生'); break;

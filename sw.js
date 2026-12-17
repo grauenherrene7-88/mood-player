@@ -1,5 +1,5 @@
 // 曲調プレイヤー：アプリ本体をキャッシュしてオフラインで開けるようにする
-const CACHE = 'mood-player-v1.1.0';
+const CACHE = 'mood-player-v1.2.0';
 const FILES = ['./', 'index.html', 'app.js', 'jsmediatags.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
